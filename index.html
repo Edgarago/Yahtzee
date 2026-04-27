@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Yahtzee - Lancer de dés</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: linear-gradient(135deg, #2d5016 0%, #1a3a0a 100%);
+    color: #fff;
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  h1 {
+    font-size: 2.5rem;
+    margin-bottom: 0.2em;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+  }
+  .info {
+    margin-bottom: 1.5em;
+    font-size: 1.1rem;
+    opacity: 0.9;
+  }
+  .dice-container {
+    display: flex;
+    gap: 18px;
+    margin-bottom: 2em;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .die {
+    width: 90px;
+    height: 90px;
+    background: #fff;
+    color: #222;
+    border-radius: 14px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    padding: 12px;
+    cursor: pointer;
+    box-shadow: 0 6px 12px rgba(0,0,0,0.4);
+    transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
+    user-select: none;
+  }
+  .die:hover { transform: translateY(-3px); }
+  .die.held {
+    background: #ffd54f;
+    box-shadow: 0 0 20px #ffd54f, 0 6px 12px rgba(0,0,0,0.4);
+    transform: translateY(-3px);
+  }
+  .die.rolling { animation: shake 0.5s; }
+  @keyframes shake {
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(-15deg) translateY(-10px); }
+    50% { transform: rotate(15deg) translateY(-5px); }
+    75% { transform: rotate(-10deg) translateY(-8px); }
+  }
+  .pip {
+    width: 16px;
+    height: 16px;
+    background: #222;
+    border-radius: 50%;
+    align-self: center;
+    justify-self: center;
+  }
+  .controls {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  button {
+    font-size: 1.1rem;
+    padding: 12px 24px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: transform 0.15s, opacity 0.15s;
+  }
+  button:hover:not(:disabled) { transform: translateY(-2px); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .roll-btn { background: #e53935; color: #fff; }
+  .reset-btn { background: #455a64; color: #fff; }
+  .score {
+    margin-top: 1.5em;
+    background: rgba(0,0,0,0.3);
+    padding: 1em 1.5em;
+    border-radius: 10px;
+    min-width: 280px;
+    text-align: center;
+  }
+  .score h3 { margin: 0 0 0.5em; }
+  .score-line {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    font-size: 0.95rem;
+  }
+  .score-line.highlight { color: #ffd54f; font-weight: bold; }
+  .hint {
+    margin-top: 1em;
+    font-size: 0.85rem;
+    opacity: 0.7;
+    max-width: 500px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+  <h1>🎲 Yahtzee</h1>
+  <div class="info">Lancers restants : <span id="rolls">3</span> / 3</div>
+
+  <div class="dice-container" id="dice"></div>
+
+  <div class="controls">
+    <button class="roll-btn" id="rollBtn">Lancer les dés</button>
+    <button class="reset-btn" id="resetBtn">Nouveau tour</button>
+  </div>
+
+  <div class="score" id="score">
+    <h3>Combinaisons possibles</h3>
+    <div id="scoreList"><em>Lance les dés pour commencer !</em></div>
+  </div>
+
+  <div class="hint">Astuce : clique sur un dé pour le « garder » (il ne sera pas relancé). Tu as 3 lancers par tour.</div>
+
+<script>
+  const PIP_POSITIONS = {
+    1: [5],
+    2: [1, 9],
+    3: [1, 5, 9],
+    4: [1, 3, 7, 9],
+    5: [1, 3, 5, 7, 9],
+    6: [1, 3, 4, 6, 7, 9]
+  };
+
+  let dice = [1, 2, 3, 4, 5];
+  let held = [false, false, false, false, false];
+  let rollsLeft = 3;
+  let hasRolled = false;
+
+  const diceEl = document.getElementById('dice');
+  const rollsEl = document.getElementById('rolls');
+  const rollBtn = document.getElementById('rollBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const scoreList = document.getElementById('scoreList');
+
+  function renderDie(value) {
+    let html = '';
+    for (let i = 1; i <= 9; i++) {
+      html += PIP_POSITIONS[value].includes(i)
+        ? '<div class="pip"></div>'
+        : '<div></div>';
+    }
+    return html;
+  }
+
+  function render() {
+    diceEl.innerHTML = '';
+    dice.forEach((value, i) => {
+      const die = document.createElement('div');
+      die.className = 'die' + (held[i] ? ' held' : '');
+      die.innerHTML = renderDie(value);
+      die.addEventListener('click', () => {
+        if (hasRolled && rollsLeft > 0) {
+          held[i] = !held[i];
+          render();
+        }
+      });
+      diceEl.appendChild(die);
+    });
+    rollsEl.textContent = rollsLeft;
+    rollBtn.disabled = rollsLeft === 0;
+    rollBtn.textContent = hasRolled ? 'Relancer' : 'Lancer les dés';
+    updateScore();
+  }
+
+  function roll() {
+    const dieEls = document.querySelectorAll('.die');
+    dice = dice.map((v, i) => held[i] ? v : Math.floor(Math.random() * 6) + 1);
+    dieEls.forEach((el, i) => {
+      if (!held[i]) el.classList.add('rolling');
+    });
+    rollsLeft--;
+    hasRolled = true;
+    setTimeout(render, 500);
+  }
+
+  function reset() {
+    dice = [1, 2, 3, 4, 5];
+    held = [false, false, false, false, false];
+    rollsLeft = 3;
+    hasRolled = false;
+    render();
+    scoreList.innerHTML = '<em>Lance les dés pour commencer !</em>';
+  }
+
+  function counts() {
+    const c = {};
+    dice.forEach(d => c[d] = (c[d] || 0) + 1);
+    return c;
+  }
+
+  function updateScore() {
+    if (!hasRolled) return;
+    const c = counts();
+    const values = Object.values(c);
+    const sum = dice.reduce((a, b) => a + b, 0);
+    const sorted = [...dice].sort((a, b) => a - b).join('');
+
+    const combos = [];
+    // Sommes par chiffre
+    for (let n = 1; n <= 6; n++) {
+      if (c[n]) combos.push([`${n}${n>1?'':''} (${'⚀⚁⚂⚃⚄⚅'[n-1]})`, c[n] * n]);
+    }
+    // Brelan
+    if (values.some(v => v >= 3)) combos.push(['Brelan', sum]);
+    // Carré
+    if (values.some(v => v >= 4)) combos.push(['Carré', sum]);
+    // Full
+    if (values.includes(3) && values.includes(2)) combos.push(['Full', 25]);
+    // Petite suite
+    if (/1234|2345|3456/.test(sorted.replace(/(.)\1+/g, '$1'))) combos.push(['Petite suite', 30]);
+    // Grande suite
+    if (sorted === '12345' || sorted === '23456') combos.push(['Grande suite', 40]);
+    // Yahtzee
+    if (values.some(v => v === 5)) combos.push(['🎉 YAHTZEE !', 50]);
+    // Chance
+    combos.push(['Chance', sum]);
+
+    scoreList.innerHTML = combos.map(([name, pts]) => {
+      const highlight = ['Full', 'Petite suite', 'Grande suite', '🎉 YAHTZEE !', 'Carré'].includes(name);
+      return `<div class="score-line${highlight ? ' highlight' : ''}"><span>${name}</span><span>${pts} pts</span></div>`;
+    }).join('');
+  }
+
+  rollBtn.addEventListener('click', roll);
+  resetBtn.addEventListener('click', reset);
+  render();
+</script>
+</body>
+</html>
